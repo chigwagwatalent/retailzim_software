@@ -1,0 +1,74 @@
+name: Windows retail and butchery cashier
+on:
+  push:
+    branches: ['codex/windows-retail-butchery-*']
+    paths: ['windows-cashier-source.zip', 'mobile/**', 'REDISTRUTABLE/vc_redist.x64.exe', '.github/workflows/windows-cashier.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore tested cashier sources
+        run: |
+          $hash = (Get-FileHash ./windows-cashier-source.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne '2b4cc6fc0d4b2a3e48108ce9b27040bee71d6d7dfc2cae329a2677d05c577e24') { throw 'Cashier source checksum mismatch.' }
+          Expand-Archive ./windows-cashier-source.zip -DestinationPath . -Force
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+      - name: Ensure Inno Setup
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') -and -not (Test-Path 'C:\Program Files\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          }
+      - name: Analyze, test and build Windows installer
+        run: |
+          & ./mobile/packaging/windows/build_windows.ps1 -ApiBaseUrl 'https://admin.retailzw.co.zw'
+          if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed.' }
+      - name: Smoke-test installer and application startup
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = @('C:\Program Files (x86)\Inno Setup 6\ISCC.exe', 'C:\Program Files\Inno Setup 6\ISCC.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $smoke = Join-Path $env:RUNNER_TEMP 'retailzw-installer-smoke'
+          New-Item -ItemType Directory -Force -Path $smoke | Out-Null
+          & $iscc '/DInstallerSmokeTest' '/DMyAppVersion=1.3.1' '/DMyBuildNumber=9' "/O$smoke" '/FRetailZW-POS-Smoke' ./mobile/packaging/windows/RetailZWPOS.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke installer compilation failed.' }
+          $installed = Join-Path $smoke 'installed'
+          $installer = Start-Process -FilePath (Join-Path $smoke 'RetailZW-POS-Smoke.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$installed","/LOG=$smoke\setup.log") -Wait -PassThru
+          if ($installer.ExitCode -notin @(0,3010)) { throw "Installer smoke failed: $($installer.ExitCode)" }
+          foreach ($file in @('RetailZWPOS.exe','flutter_windows.dll','sqlite3.dll','data\icudtl.dat')) {
+            if (-not (Test-Path (Join-Path $installed $file))) { throw "Installed payload missing $file" }
+          }
+          $config = Get-Content (Join-Path $installed 'retailzw-server.txt') -Raw
+          if ($config.Trim() -ne 'https://admin.retailzw.co.zw') { throw 'Installed server configuration is incorrect.' }
+          $app = Start-Process -FilePath (Join-Path $installed 'RetailZWPOS.exe') -WorkingDirectory $installed -PassThru
+          Start-Sleep -Seconds 10
+          $app.Refresh()
+          if ($app.HasExited) { throw "Cashier app exited at startup: $($app.ExitCode)" }
+          Stop-Process -Id $app.Id
+          Copy-Item (Join-Path $smoke 'setup.log') ./mobile/dist/windows-installer-smoke.log
+      - name: Package portable application and checksums
+        run: |
+          Compress-Archive -Path ./mobile/build/windows/x64/runner/Release/* -DestinationPath ./mobile/dist/RetailZW-POS-Portable-1.3.1.zip -Force
+          $paths = @('./mobile/dist/RetailZW-POS-Setup-1.3.1.exe','./mobile/dist/RetailZW-POS-Portable-1.3.1.zip')
+          $paths | ForEach-Object { $h = Get-FileHash $_ -Algorithm SHA256; "$($h.Hash.ToLowerInvariant())  $(Split-Path $_ -Leaf)" } | Set-Content ./mobile/dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetailZW-Windows-1.3.1
+          path: |
+            mobile/dist/RetailZW-POS-Setup-1.3.1.exe
+            mobile/dist/RetailZW-POS-Portable-1.3.1.zip
+            mobile/dist/SHA256SUMS.txt
+            mobile/dist/windows-installer-smoke.log
+          if-no-files-found: error
+          retention-days: 7
