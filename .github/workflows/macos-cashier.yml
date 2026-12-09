@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   macos-application:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +24,7 @@ jobs:
         with:
           flutter-version: '3.47.6'
           channel: stable
-          architecture: arm64
+          architecture: x64
           cache: true
       - name: Check native build tools
         shell: bash
@@ -51,4 +51,4 @@ jobs:
             mobile/dist/macos/flutter-tests.log
             mobile/dist/macos/flutter-build.log
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 
