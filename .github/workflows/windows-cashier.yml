@@ -18,7 +18,7 @@ jobs:
       - name: Restore tested cashier sources
         run: |
           $hash = (Get-FileHash ./windows-cashier-source.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($hash -ne '2b4cc6fc0d4b2a3e48108ce9b27040bee71d6d7dfc2cae329a2677d05c577e24') { throw 'Cashier source checksum mismatch.' }
+          if ($hash -ne 'd2f4bfe2119a9cce31869763aa3d4efc8c0efee80b58a67a047cc00600d81b56') { throw 'Cashier source checksum mismatch.' }
           Expand-Archive ./windows-cashier-source.zip -DestinationPath . -Force
       - uses: subosito/flutter-action@v2
         with:
