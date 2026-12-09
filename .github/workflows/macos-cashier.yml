@@ -18,7 +18,7 @@ jobs:
       - name: Restore tested cashier sources
         shell: bash
         run: |
-          echo '7509f0048eeea9cf099be3a57d72d9ef67c06f3bd224dfb883ad5f5c2a04ad31  macos-cashier-source.zip' | shasum -a 256 -c -
+          echo '859b65c0bd5db69c497a3b0d0cc7a371b1a49de64d099092fcca0246f4751b3b  macos-cashier-source.zip' | shasum -a 256 -c -
           ditto -x -k macos-cashier-source.zip .
       - uses: subosito/flutter-action@v2
         with:
