@@ -18,7 +18,7 @@ jobs:
       - name: Restore tested cashier sources
         run: |
           $hash = (Get-FileHash ./windows-cashier-source.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($hash -ne 'd2f4bfe2119a9cce31869763aa3d4efc8c0efee80b58a67a047cc00600d81b56') { throw 'Cashier source checksum mismatch.' }
+          if ($hash -ne 'cf6db5fd4e74b2714ed595023631608b91c0bcd4a410badb9cfb154e78b26693') { throw 'Cashier source checksum mismatch.' }
           Expand-Archive ./windows-cashier-source.zip -DestinationPath . -Force
       - uses: subosito/flutter-action@v2
         with:
@@ -41,7 +41,7 @@ jobs:
           $iscc = @('C:\Program Files (x86)\Inno Setup 6\ISCC.exe', 'C:\Program Files\Inno Setup 6\ISCC.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
           $smoke = Join-Path $env:RUNNER_TEMP 'retailzw-installer-smoke'
           New-Item -ItemType Directory -Force -Path $smoke | Out-Null
-          & $iscc '/DInstallerSmokeTest' '/DMyAppVersion=1.3.1' '/DMyBuildNumber=9' "/O$smoke" '/FRetailZW-POS-Smoke' ./mobile/packaging/windows/RetailZWPOS.iss
+          & $iscc '/DInstallerSmokeTest' '/DMyAppVersion=1.3.2' '/DMyBuildNumber=10' "/O$smoke" '/FRetailZW-POS-Smoke' ./mobile/packaging/windows/RetailZWPOS.iss
           if ($LASTEXITCODE -ne 0) { throw 'Smoke installer compilation failed.' }
           $installed = Join-Path $smoke 'installed'
           $installer = Start-Process -FilePath (Join-Path $smoke 'RetailZW-POS-Smoke.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$installed","/LOG=$smoke\setup.log") -Wait -PassThru
@@ -51,6 +51,8 @@ jobs:
           }
           $config = Get-Content (Join-Path $installed 'retailzw-server.txt') -Raw
           if ($config.Trim() -ne 'https://admin.retailzw.co.zw') { throw 'Installed server configuration is incorrect.' }
+          $version = (Get-Item (Join-Path $installed 'RetailZWPOS.exe')).VersionInfo
+          if ($version.FileMajorPart -ne 1 -or $version.FileMinorPart -ne 3 -or $version.FileBuildPart -ne 2 -or $version.FilePrivatePart -ne 10) { throw 'Installed cashier executable version is not 1.3.2+10.' }
           $app = Start-Process -FilePath (Join-Path $installed 'RetailZWPOS.exe') -WorkingDirectory $installed -PassThru
           Start-Sleep -Seconds 10
           $app.Refresh()
@@ -59,15 +61,15 @@ jobs:
           Copy-Item (Join-Path $smoke 'setup.log') ./mobile/dist/windows-installer-smoke.log
       - name: Package portable application and checksums
         run: |
-          Compress-Archive -Path ./mobile/build/windows/x64/runner/Release/* -DestinationPath ./mobile/dist/RetailZW-POS-Portable-1.3.1.zip -Force
-          $paths = @('./mobile/dist/RetailZW-POS-Setup-1.3.1.exe','./mobile/dist/RetailZW-POS-Portable-1.3.1.zip')
+          Compress-Archive -Path ./mobile/build/windows/x64/runner/Release/* -DestinationPath ./mobile/dist/RetailZW-POS-Portable-1.3.2.zip -Force
+          $paths = @('./mobile/dist/RetailZW-POS-Setup-1.3.2.exe','./mobile/dist/RetailZW-POS-Portable-1.3.2.zip')
           $paths | ForEach-Object { $h = Get-FileHash $_ -Algorithm SHA256; "$($h.Hash.ToLowerInvariant())  $(Split-Path $_ -Leaf)" } | Set-Content ./mobile/dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: RetailZW-Windows-1.3.1
+          name: RetailZW-Windows-1.3.2
           path: |
-            mobile/dist/RetailZW-POS-Setup-1.3.1.exe
-            mobile/dist/RetailZW-POS-Portable-1.3.1.zip
+            mobile/dist/RetailZW-POS-Setup-1.3.2.exe
+            mobile/dist/RetailZW-POS-Portable-1.3.2.zip
             mobile/dist/SHA256SUMS.txt
             mobile/dist/windows-installer-smoke.log
           if-no-files-found: error
