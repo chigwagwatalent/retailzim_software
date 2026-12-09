@@ -1,0 +1,54 @@
+name: macOS retail and butchery cashier
+on:
+  push:
+    branches: ['codex/windows-retail-butchery-*']
+    paths: ['macos-cashier-source.zip', '.github/workflows/macos-cashier.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-cashier-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  macos-application:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore tested cashier sources
+        shell: bash
+        run: |
+          echo '7509f0048eeea9cf099be3a57d72d9ef67c06f3bd224dfb883ad5f5c2a04ad31  macos-cashier-source.zip' | shasum -a 256 -c -
+          ditto -x -k macos-cashier-source.zip .
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          architecture: arm64
+          cache: true
+      - name: Check native build tools
+        shell: bash
+        run: |
+          xcodebuild -version
+          if ! command -v pod >/dev/null; then
+            brew install cocoapods
+          fi
+          pod --version
+      - name: Analyze, test and package the macOS cashier
+        shell: bash
+        run: bash ./mobile/packaging/macos/build_macos.sh 'https://admin.retailzw.co.zw'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetailZW-macOS-1.3.2
+          path: |
+            mobile/dist/macos/RetailZW-POS-macOS-1.3.2.zip
+            mobile/dist/macos/RetailZW-POS-macOS-1.3.2.dmg
+            mobile/dist/macos/SHA256SUMS.txt
+            mobile/dist/macos/build-verification.txt
+            mobile/dist/macos/app-entitlements.plist
+            mobile/dist/macos/codesign-details.log
+            mobile/dist/macos/flutter-analysis.log
+            mobile/dist/macos/flutter-tests.log
+            mobile/dist/macos/flutter-build.log
+          if-no-files-found: error
+          retention-days: 7
